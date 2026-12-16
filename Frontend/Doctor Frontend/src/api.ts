@@ -77,15 +77,39 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
 }
 /* eslint-enable react-hooks/use-memo, react-hooks/exhaustive-deps */
 
-/** All doctors = doctors of every speciality (backend has no "get all" endpoint). */
+
+/** All doctors = doctors of every speciality. */
 export function useDoctors() {
   return useLoad(async () => {
     const specs = await api<Speciality[]>('/speciality/api/getAll');
-    const lists = await Promise.all(specs.map(async (sp) =>
-      (await api<Doctor[]>(`/api/doctors/speciality/${sp.id}`)).map((d) => ({ ...d, speciality: d.speciality ?? sp }))));
+
+    const lists = await Promise.all(
+      specs.map(async (sp) => {
+        try {
+          const doctors = await api<Doctor[]>(
+            `/api/doctors/speciality/${sp.id}`
+          );
+
+          return doctors.map((d) => ({
+            ...d,
+            speciality: d.speciality ?? sp,
+          }));
+        } catch (e) {
+          if (
+            e instanceof Error &&
+            e.message.toLowerCase().includes('no doctors found')
+          ) {
+            return [];
+          }
+          throw e;
+        }
+      })
+    );
+
     return lists.flat();
   });
 }
+
 
 /* ---------- formatting ---------- */
 export const today = () => new Date().toLocaleDateString('en-CA');
